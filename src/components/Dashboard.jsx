@@ -888,46 +888,61 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
       const sorted = [...logs].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
       const currentIndex = sorted.findIndex(l => l.id === editingLog.id);
       
-      let prevLog = null;
-      let nextLog = null;
-      
-      // 1. If Departure info changed: Update previous day's destination info (2일 출발 수정 -> 1일 도착 자동 수정)
+      const updatedMap = new Map();
+      updatedMap.set(updatedLog.id, updatedLog);
+
       const startOdoChanged = updatedLog.startOdometer !== editingLog.startOdometer;
       const depAddrChanged = updatedLog.depAddr !== editingLog.depAddr || updatedLog.depClass !== editingLog.depClass;
-      if ((startOdoChanged || depAddrChanged) && currentIndex > 0) {
-        prevLog = { ...sorted[currentIndex - 1] };
-        prevLog.endOdometer = updatedLog.startOdometer;
-        prevLog.startOdometer = Math.max(0, Math.round(prevLog.endOdometer - (prevLog.distance || 0)));
-        prevLog.destClass = updatedLog.depClass;
-        prevLog.destName = updatedLog.depName;
-        prevLog.destAddr = updatedLog.depAddr;
-      }
-      
-      // 2. If Destination info changed: Update next day's departure info (1일 도착 수정 -> 2일 출발 자동 수정)
       const endOdoChanged = updatedLog.endOdometer !== editingLog.endOdometer;
       const destAddrChanged = updatedLog.destAddr !== editingLog.destAddr || updatedLog.destClass !== editingLog.destClass;
-      if ((endOdoChanged || destAddrChanged) && currentIndex < sorted.length - 1) {
-        nextLog = { ...sorted[currentIndex + 1] };
-        nextLog.startOdometer = updatedLog.endOdometer;
-        nextLog.endOdometer = Math.round(nextLog.startOdometer + nextLog.distance);
-        nextLog.depClass = updatedLog.destClass;
-        nextLog.depName = updatedLog.destName;
-        nextLog.depAddr = updatedLog.destAddr;
+
+      // 1. If Departure info changed: Cascade backwards to previous logs while preserving each log's distance
+      if ((startOdoChanged || depAddrChanged) && currentIndex > 0) {
+        let nextStartOdo = updatedLog.startOdometer;
+        for (let i = currentIndex - 1; i >= 0; i--) {
+          const prev = { ...sorted[i] };
+          if (i === currentIndex - 1 && depAddrChanged) {
+            prev.destClass = updatedLog.depClass;
+            prev.destName = updatedLog.depName;
+            prev.destAddr = updatedLog.depAddr;
+          }
+          if (startOdoChanged) {
+            prev.endOdometer = nextStartOdo;
+            prev.startOdometer = Math.max(0, Math.round(prev.endOdometer - (prev.distance || 0)));
+            nextStartOdo = prev.startOdometer;
+          }
+          updatedMap.set(prev.id, prev);
+          if (!startOdoChanged) break;
+        }
       }
-      
-      // Map back to update only target logs, keeping others completely unchanged
-      const updatedLogs = logs.map(l => {
-        if (l.id === updatedLog.id) return updatedLog;
-        if (prevLog && l.id === prevLog.id) return prevLog;
-        if (nextLog && l.id === nextLog.id) return nextLog;
-        return l;
-      });
-      
+
+      // 2. If Destination info changed: Cascade forwards to subsequent logs while preserving each log's distance
+      if ((endOdoChanged || destAddrChanged) && currentIndex < sorted.length - 1) {
+        let prevEndOdo = updatedLog.endOdometer;
+        for (let i = currentIndex + 1; i < sorted.length; i++) {
+          const next = { ...sorted[i] };
+          if (i === currentIndex + 1 && destAddrChanged) {
+            next.depClass = updatedLog.destClass;
+            next.depName = updatedLog.destName;
+            next.depAddr = updatedLog.destAddr;
+          }
+          if (endOdoChanged) {
+            next.startOdometer = prevEndOdo;
+            next.endOdometer = Math.round(next.startOdometer + (next.distance || 0));
+            prevEndOdo = next.endOdometer;
+          }
+          updatedMap.set(next.id, next);
+          if (!endOdoChanged) break;
+        }
+      }
+
+      const updatedLogs = logs.map(l => updatedMap.get(l.id) || l);
+
       onLogsUpdate(updatedLogs);
-      
+
       setEditingLog(null);
       setActiveTab('logs');
-      alert('운행 기록이 수정되었습니다. 인접한 전날 도착지 또는 다음날 출발지가 정밀 동기화되었습니다.');
+      alert('운행 기록이 수정되었습니다. 이전/이후 날짜 계기판이 주행거리를 유지한 채 연쇄 동기화되었습니다.');
     } else {
       const newLog = {
         id: 'log-' + Date.now(),
