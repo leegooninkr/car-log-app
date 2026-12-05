@@ -1,3 +1,104 @@
+import * as XLSX from 'xlsx';
+
+const PURPOSE_MAP = {
+  '업무용': '3.업무용',
+  '출퇴근': '2.출퇴근',
+  '일반용': '1.일반용'
+};
+
+const OWNER_TYPE_MAP = {
+  '렌트': '1.렌트',
+  '리스': '2.리스',
+  '자가': '3.자가'
+};
+
+const formatPurpose = (purpose) => {
+  if (!purpose) return '3.업무용';
+  if (/^\d+\./.test(purpose)) return purpose;
+  return PURPOSE_MAP[purpose] || purpose;
+};
+
+const formatOwnerType = (ownerType) => {
+  if (!ownerType) return '';
+  if (/^\d+\./.test(ownerType)) return ownerType;
+  return OWNER_TYPE_MAP[ownerType] || ownerType;
+};
+
+// Format representative destination: single place as-is, multiple places as "<first> 외", fallback to destAddr
+const formatRepresentativeDest = (log) => {
+  const rawPlaces = (log.visitedPlaces || '').trim();
+  if (!rawPlaces) return log.destAddr || '';
+  const places = rawPlaces.split(',').map((p) => p.trim()).filter(Boolean);
+  if (places.length === 0) return log.destAddr || '';
+  return places.length > 1 ? `${places[0]} 외` : places[0];
+};
+
+const buildNtsExportRows = (settings, logs) => {
+  const sortedLogs = [...logs].sort((a, b) => new Date(a.date) - new Date(b.date));
+  const baseKm = sortedLogs.length > 0
+    ? (Number(sortedLogs[0].startOdometer) || Number(settings.baseOdometer) || 0)
+    : (Number(settings.baseOdometer) || 0);
+
+  const emptyRow = () => Array(14).fill('');
+
+  const rows = [
+    ['※ 본 서식은 Excel DATA 를 자동 변환하기 위한 서식입니다.', ...Array(13).fill('')],
+    emptyRow(),
+    ['사업자등록번호', '', '', settings.bizNumber || '', '', '', '운행기록부 (업무용승용차)', ...Array(7).fill('')],
+    emptyRow(),
+    ['1. 기본 정보 [ 신규차량 자동 등록시 - ①~④ 모두 기입/ ※ 차량등록된경우-②,④ 만 기입 ]', ...Array(13).fill('')],
+    ['①차종', '', '', '', '②차량번호', '', '③기초km', '', '④명의구분', '', '', '', '', ''],
+    [settings.carModel || '', '', '', '', settings.carNumber || '', '', baseKm, '', formatOwnerType(settings.ownerType), '', '', '', '', ''],
+    ['※ 빨간색 체크부분은 필수 입력사항입니다.', ...Array(13).fill('')],
+    ['2. 차량 운행기록 내역', ...Array(12).fill(''), '[단위 : km]'],
+    ['년도', '월', '일', '부서', '성명', '구분', '분류(출)', '출발지명', '주소', '분류(도)', '도착지명', '주소', '주행km', '비고']
+  ];
+
+  sortedLogs.forEach((log) => {
+    const [yStr, mStr, dStr] = String(log.date || '').split('-');
+    const year = parseInt(yStr, 10) || new Date(log.date).getFullYear();
+    const month = parseInt(mStr, 10) || (new Date(log.date).getMonth() + 1);
+    const day = parseInt(dStr, 10) || new Date(log.date).getDate();
+
+    rows.push([
+      year,
+      month,
+      day,
+      settings.department || '',
+      settings.driverName || '',
+      formatPurpose(log.purpose),
+      log.depClass || '',
+      log.depName || '',
+      log.depAddr || '',
+      log.destClass || '',
+      log.destName || '',
+      formatRepresentativeDest(log),
+      Number(log.distance) || 0,
+      log.notes || ''
+    ]);
+  });
+
+  return rows;
+};
+
+const shareOrDownloadFile = (blob, fileName, mimeType, shareText, clipboardFallbackText = null) => {
+  const file = new File([blob], fileName, { type: mimeType });
+  if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({
+      files: [file],
+      title: fileName,
+      text: shareText
+    })
+      .then(() => console.log(`Successfully shared ${fileName}.`))
+      .catch((err) => {
+        console.warn('Sharing failed/canceled, falling back to download:', err);
+        triggerFallbackDownload(blob, fileName, clipboardFallbackText);
+      });
+  } else {
+    triggerFallbackDownload(blob, fileName, clipboardFallbackText);
+  }
+};
+
 /**
  * Formats and exports vehicle driving logs to CSV matching the Korean National Tax Service template.
  */
@@ -11,88 +112,76 @@ export const exportToNtsCsv = (settings, logs) => {
     return stringified;
   };
 
-  // Build rows array
-  const rows = [];
-
-  // Driving history headers
-  rows.push([
-    '년도',
-    '월',
-    '일',
-    '부서',
-    '성명',
-    '구분',
-    '분류(출)',
-    '출발지명',
-    '주소',
-    '분류(도)',
-    '도착지명',
-    '주소',
-    '주행km',
-    '비고'
-  ]);
-
-  // Sort logs by date ascending to keep the record sequential
-  const sortedLogs = [...logs].sort((a, b) => new Date(a.date) - new Date(b.date));
-
-  // Rows 11+: Driving logs
-  sortedLogs.forEach((log) => {
-    const logDate = new Date(log.date);
-    const year = logDate.getFullYear();
-    const month = logDate.getMonth() + 1;
-    const day = logDate.getDate();
-
-    rows.push([
-      year,
-      month,
-      day,
-      settings.department,
-      settings.driverName,
-      log.purpose,      // e.g. 3.업무용, 2.출퇴근, 1.일반용 (or matching NTS options)
-      log.depClass,
-      log.depName,
-      log.depAddr,
-      log.destClass,
-      log.destName,
-      log.visitedPlaces ? `${log.destAddr}(${log.visitedPlaces})` : log.destAddr,
-      log.distance,
-      log.notes || ''
-    ]);
-  });
-
-  // Convert array to CSV string
+  const rows = buildNtsExportRows(settings, logs);
   const csvContent = rows
     .map((row) => row.map(escapeCsv).join(','))
     .join('\r\n');
 
-  // Excel needs UTF-8 BOM to display Korean text correctly without corruption
   const BOM = '\uFEFF';
-  const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' });
-  
-  // Trigger file download
+  const mimeType = 'text/csv;charset=utf-8;';
+  const blob = new Blob([BOM + csvContent], { type: mimeType });
   const dateStr = new Date().toISOString().slice(0, 10);
-  const fileName = `운행일지_${settings.carNumber}_${dateStr}.csv`;
-  
-  // For mobile WebView/Capacitor/PWA environments: Try sharing the CSV file natively
-  const file = new File([BOM + csvContent], fileName, { type: 'text/csv;charset=utf-8' });
-  if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-    navigator.share({
-      files: [file],
-      title: fileName,
-      text: '국세청 양식 맞춤형 차량 운행 기록부 CSV 파일'
-    })
-    .then(() => console.log('Successfully shared CSV.'))
-    .catch((err) => {
-      console.warn('Sharing CSV failed/canceled, falling back to download:', err);
-      triggerFallbackDownload(blob, fileName, csvContent);
-    });
-  } else {
-    triggerFallbackDownload(blob, fileName, csvContent);
-  }
+  const fileName = `운행일지_${settings.carNumber || '차량'}_${dateStr}.csv`;
+
+  shareOrDownloadFile(blob, fileName, mimeType, '국세청 양식 맞춤형 차량 운행 기록부 CSV 파일', csvContent);
 };
 
-const triggerFallbackDownload = (blob, fileName, csvContent) => {
-  if (navigator.msSaveBlob) { // IE 10+
+/**
+ * Formats and exports vehicle driving logs to Excel (.xlsx) matching the Korean National Tax Service template.
+ */
+export const exportToNtsExcel = (settings, logs) => {
+  const rows = buildNtsExportRows(settings, logs);
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+
+  ws['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 13 } },
+    { s: { r: 2, c: 0 }, e: { r: 2, c: 2 } },
+    { s: { r: 2, c: 3 }, e: { r: 2, c: 5 } },
+    { s: { r: 2, c: 6 }, e: { r: 2, c: 13 } },
+    { s: { r: 4, c: 0 }, e: { r: 4, c: 13 } },
+    { s: { r: 5, c: 0 }, e: { r: 5, c: 3 } },
+    { s: { r: 5, c: 4 }, e: { r: 5, c: 5 } },
+    { s: { r: 5, c: 6 }, e: { r: 5, c: 7 } },
+    { s: { r: 5, c: 8 }, e: { r: 5, c: 13 } },
+    { s: { r: 6, c: 0 }, e: { r: 6, c: 3 } },
+    { s: { r: 6, c: 4 }, e: { r: 6, c: 5 } },
+    { s: { r: 6, c: 6 }, e: { r: 6, c: 7 } },
+    { s: { r: 6, c: 8 }, e: { r: 6, c: 13 } },
+    { s: { r: 7, c: 0 }, e: { r: 7, c: 13 } },
+    { s: { r: 8, c: 0 }, e: { r: 8, c: 12 } }
+  ];
+
+  ws['!cols'] = [
+    { wch: 7 },  // 년도
+    { wch: 5 },  // 월
+    { wch: 5 },  // 일
+    { wch: 13 }, // 부서
+    { wch: 9 },  // 성명
+    { wch: 10 }, // 구분
+    { wch: 9 },  // 분류(출)
+    { wch: 9 },  // 출발지명
+    { wch: 24 }, // 주소(출발)
+    { wch: 9 },  // 분류(도)
+    { wch: 9 },  // 도착지명
+    { wch: 28 }, // 주소(도착 대표 목적지)
+    { wch: 9 },  // 주행km
+    { wch: 7 }   // 비고
+  ];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '운행기록부');
+  const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+
+  const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const blob = new Blob([wbout], { type: mimeType });
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const fileName = `운행일지_${settings.carNumber || '차량'}_${dateStr}.xlsx`;
+
+  shareOrDownloadFile(blob, fileName, mimeType, '국세청 양식 맞춤형 차량 운행 기록부 엑셀 파일');
+};
+
+const triggerFallbackDownload = (blob, fileName, clipboardFallbackText) => {
+  if (navigator.msSaveBlob) {
     navigator.msSaveBlob(blob, fileName);
   } else {
     const link = document.createElement('a');
@@ -104,10 +193,10 @@ const triggerFallbackDownload = (blob, fileName, csvContent) => {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      
-      // Secondary fallback for Android WebViews (Capacitor APK) where standard link clicks do not trigger file saves
-      if (window.Capacitor && window.Capacitor.isNativePlatform()) {
-        navigator.clipboard.writeText(csvContent)
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      if (clipboardFallbackText && window.Capacitor && window.Capacitor.isNativePlatform()) {
+        navigator.clipboard.writeText(clipboardFallbackText)
           .then(() => {
             alert('모바일 기기에서 파일 다운로드가 동작하지 않는 경우, 운행 기록 데이터가 이미 클립보드에 복사되었으므로 메모장 등에 붙여넣기(Ctrl+V/Long-Press Paste)하여 저장해 주세요.');
           })

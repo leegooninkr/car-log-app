@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Save, Download, Upload, User, FileSpreadsheet, Car, ShieldAlert, CloudLightning, RefreshCw } from 'lucide-react';
-import { exportToNtsCsv } from '../utils/csvExport';
+import { exportToNtsCsv, exportToNtsExcel } from '../utils/csvExport';
 import { getGoogleAuthUrl, createSpreadsheet, batchSyncLogsToSheet, postToAppsScript } from '../utils/googleSheets';
 
 export default function Settings({ 
@@ -549,15 +549,24 @@ export default function Settings({
           <FileSpreadsheet size={18} /> 운행일지 다운로드
         </h3>
         <p style={{ fontSize: '0.85rem', marginBottom: '16px' }}>
-          현재까지 기록된 총 {logs.length}건의 운행 일지를 국세청 양식에 맞춘 Excel 호환 CSV 파일로 내보냅니다.
+          현재까지 기록된 총 {logs.length}건의 운행 일지를 국세청 변경 양식에 맞춘 엑셀(.xlsx) 또는 CSV 파일로 내보냅니다.
         </p>
-        <button 
-          onClick={() => exportToNtsCsv(settings, logs)} 
-          className="btn-primary" 
-          style={{ width: '100%', background: 'linear-gradient(135deg, var(--accent), #d97706)', boxShadow: '0 4px 14px rgba(245, 158, 11, 0.3)' }}
-        >
-          <Download size={18} /> 운행일지 다운로드 총 {logs.length}건 CSV 내보내기
-        </button>
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <button 
+            onClick={() => exportToNtsExcel(settings, logs)} 
+            className="btn-primary" 
+            style={{ flex: 1, background: 'linear-gradient(135deg, var(--primary), #0284c7)', boxShadow: '0 4px 14px rgba(14, 165, 233, 0.3)' }}
+          >
+            <Download size={18} /> 엑셀(.xlsx) {logs.length}건
+          </button>
+          <button 
+            onClick={() => exportToNtsCsv(settings, logs)} 
+            className="btn-primary" 
+            style={{ flex: 1, background: 'linear-gradient(135deg, var(--accent), #d97706)', boxShadow: '0 4px 14px rgba(245, 158, 11, 0.3)' }}
+          >
+            <Download size={18} /> CSV {logs.length}건
+          </button>
+        </div>
       </div>
 
       {/* 4. JSON Backup and Restore */}

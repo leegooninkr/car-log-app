@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Trash2, Edit2, Calendar, Filter, X, BarChart3, TrendingUp, Info, FileSpreadsheet } from 'lucide-react';
-import { exportToNtsCsv } from '../utils/csvExport';
+import { exportToNtsCsv, exportToNtsExcel } from '../utils/csvExport';
 
 export default function Logs({ logs, settings, onDeleteLog, onDeleteMultipleLogs, onUpdateLog, editingLog, setEditingLog, setActiveTab }) {
   // State for search filters
@@ -201,12 +201,23 @@ export default function Logs({ logs, settings, onDeleteLog, onDeleteMultipleLogs
                 type="button" 
                 onClick={() => {
                   const selectedLogs = logs.filter(log => selectedIds.includes(log.id));
+                  exportToNtsExcel(settings, selectedLogs);
+                }}
+                className="btn-secondary btn-small"
+                style={{ padding: '4px 8px', fontSize: '0.75rem', borderColor: 'var(--primary)', color: 'var(--primary)', background: 'transparent' }}
+              >
+                선택 엑셀
+              </button>
+              <button 
+                type="button" 
+                onClick={() => {
+                  const selectedLogs = logs.filter(log => selectedIds.includes(log.id));
                   exportToNtsCsv(settings, selectedLogs);
                 }}
                 className="btn-secondary btn-small"
                 style={{ padding: '4px 8px', fontSize: '0.75rem', borderColor: 'var(--accent)', color: 'var(--accent)', background: 'transparent' }}
               >
-                선택 내보내기
+                선택 CSV
               </button>
               <button 
                 type="button" 
@@ -255,6 +266,24 @@ export default function Logs({ logs, settings, onDeleteLog, onDeleteMultipleLogs
                     <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>합계: <strong>{monthTotal.toLocaleString()}</strong> km</span>
                     <button 
                       type="button"
+                      onClick={() => exportToNtsExcel(settings, monthLogs)}
+                      className="btn-secondary btn-small"
+                      style={{ 
+                        padding: '3px 8px', 
+                        fontSize: '0.7rem', 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        gap: '4px',
+                        borderColor: 'var(--primary)',
+                        color: 'var(--primary)',
+                        background: 'transparent'
+                      }}
+                      title="이 월의 내역만 엑셀(.xlsx)로 다운로드"
+                    >
+                      <FileSpreadsheet size={11} /> 엑셀
+                    </button>
+                    <button 
+                      type="button"
                       onClick={() => exportToNtsCsv(settings, monthLogs)}
                       className="btn-secondary btn-small"
                       style={{ 
@@ -267,9 +296,9 @@ export default function Logs({ logs, settings, onDeleteLog, onDeleteMultipleLogs
                         color: 'var(--accent)',
                         background: 'transparent'
                       }}
-                      title="이 월의 내역만 운행일지 다운로드"
+                      title="이 월의 내역만 CSV로 다운로드"
                     >
-                      <FileSpreadsheet size={11} /> 다운
+                      <FileSpreadsheet size={11} /> CSV
                     </button>
                   </div>
                 </div>
