@@ -463,15 +463,17 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
       }
     }
 
-    // Preserve existing logs' odometers; only calculate odometers for newly added or uploaded-date logs
+    // Chain odometers cleanly across uploaded dates while preserving prior logs' odometers
     const chronological = [...updatedLogs].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
     let runningOdo = Number(settings.baseOdometer) || 0;
+    let hasPriorLog = false;
 
     const finalLogs = chronological.map((log) => {
       if (!uploadedDates.has(log.date)) {
         // Existing log outside uploaded dates: keep completely untouched
         if (log.endOdometer !== undefined && log.endOdometer !== null && log.endOdometer !== '') {
           runningOdo = Number(log.endOdometer);
+          hasPriorLog = true;
         }
         return log;
       }
@@ -480,6 +482,7 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
         const start = runningOdo;
         const end = Math.round(start + (Number(log.distance) || 0));
         runningOdo = end;
+        hasPriorLog = true;
         return {
           ...log,
           startOdometer: start,
@@ -487,11 +490,14 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
         };
       }
 
-      // Existing log on an uploaded date: keep its existing startOdometer if valid, otherwise use runningOdo
+      // Existing log on an uploaded date:
+      // If there's a prior log before it, chain from runningOdo so there are no gaps;
+      // otherwise preserve its valid startOdometer if present.
       const hasValidStart = log.startOdometer !== undefined && log.startOdometer !== null && log.startOdometer !== '' && Number(log.startOdometer) > 0;
-      const start = hasValidStart ? Number(log.startOdometer) : runningOdo;
+      const start = hasPriorLog ? runningOdo : (hasValidStart ? Number(log.startOdometer) : runningOdo);
       const end = Math.round(start + (Number(log.distance) || 0));
       runningOdo = end;
+      hasPriorLog = true;
       return {
         ...log,
         startOdometer: start,
