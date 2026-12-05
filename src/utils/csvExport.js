@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import XLSX from 'xlsx-js-style';
 
 const PURPOSE_MAP = {
   '업무용': '3.업무용',
@@ -143,6 +143,91 @@ export const exportToNtsExcel = (settings, logs, periodLabel = '') => {
   const rows = buildNtsExportRows(settings, logs);
   const ws = XLSX.utils.aoa_to_sheet(rows);
 
+  const thinBorder = {
+    top: { style: 'thin', color: { rgb: '808080' } },
+    bottom: { style: 'thin', color: { rgb: '808080' } },
+    left: { style: 'thin', color: { rgb: '808080' } },
+    right: { style: 'thin', color: { rgb: '808080' } }
+  };
+
+  const setCellStyle = (r, c, style) => {
+    const addr = XLSX.utils.encode_cell({ r, c });
+    if (!ws[addr]) ws[addr] = { t: 's', v: '' };
+    ws[addr].s = style;
+  };
+
+  // Row 0: Notice
+  setCellStyle(0, 0, { font: { name: '맑은 고딕', sz: 10, color: { rgb: '0070C0' } } });
+
+  // Row 2: Title banner (Yellow / White / Yellow)
+  for (let c = 0; c <= 13; c++) {
+    const isBizVal = c >= 3 && c <= 5;
+    setCellStyle(2, c, {
+      font: { name: '맑은 고딕', sz: c >= 6 ? 12 : 10, bold: true },
+      fill: { fgColor: { rgb: isBizVal ? 'FFFFFF' : 'FFFF00' } },
+      alignment: { horizontal: 'center', vertical: 'center' },
+      border: thinBorder
+    });
+  }
+
+  // Row 4: Section 1 title
+  setCellStyle(4, 0, { font: { name: '맑은 고딕', sz: 10, bold: true } });
+
+  // Row 5 & 6: Basic info header (green) and values
+  for (let c = 0; c <= 9; c++) {
+    setCellStyle(5, c, {
+      font: { name: '맑은 고딕', sz: 10, bold: true },
+      fill: { fgColor: { rgb: '92D050' } },
+      alignment: { horizontal: 'center', vertical: 'center' },
+      border: thinBorder
+    });
+    const valStyle = {
+      font: { name: '맑은 고딕', sz: 10 },
+      alignment: { horizontal: 'center', vertical: 'center' },
+      border: thinBorder
+    };
+    if (c === 6) valStyle.numFmt = '#,##0';
+    setCellStyle(6, c, valStyle);
+  }
+
+  // Row 7: Red notice
+  setCellStyle(7, 0, { font: { name: '맑은 고딕', sz: 9, color: { rgb: 'FF0000' } } });
+
+  // Row 8: Section 2 title & unit
+  setCellStyle(8, 0, { font: { name: '맑은 고딕', sz: 10, bold: true } });
+  setCellStyle(8, 13, { font: { name: '맑은 고딕', sz: 9 }, alignment: { horizontal: 'right', vertical: 'center' } });
+
+  // Row 9: Table header
+  for (let c = 0; c <= 13; c++) {
+    setCellStyle(9, c, {
+      font: { name: '맑은 고딕', sz: 10, bold: true },
+      fill: { fgColor: { rgb: 'FCE4D6' } },
+      alignment: { horizontal: 'center', vertical: 'center' },
+      border: thinBorder
+    });
+  }
+
+  // Rows 10+: Data rows
+  for (let r = 10; r < rows.length; r++) {
+    for (let c = 0; c <= 13; c++) {
+      const style = {
+        font: { name: '맑은 고딕', sz: 10 },
+        alignment: { horizontal: c === 8 || c === 11 ? 'left' : c === 12 ? 'right' : 'center', vertical: 'center' },
+        border: thinBorder
+      };
+      if (c === 5) {
+        style.fill = { fgColor: { rgb: 'FFF2CC' } };
+      }
+      if (c === 12) {
+        style.numFmt = '#,##0';
+      }
+      if (c === 13) {
+        style.font = { name: '맑은 고딕', sz: 10, bold: true, color: { rgb: '0070C0' } };
+      }
+      setCellStyle(r, c, style);
+    }
+  }
+
   ws['!merges'] = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: 13 } },
     { s: { r: 2, c: 0 }, e: { r: 2, c: 2 } },
@@ -152,13 +237,26 @@ export const exportToNtsExcel = (settings, logs, periodLabel = '') => {
     { s: { r: 5, c: 0 }, e: { r: 5, c: 3 } },
     { s: { r: 5, c: 4 }, e: { r: 5, c: 5 } },
     { s: { r: 5, c: 6 }, e: { r: 5, c: 7 } },
-    { s: { r: 5, c: 8 }, e: { r: 5, c: 13 } },
+    { s: { r: 5, c: 8 }, e: { r: 5, c: 9 } },
     { s: { r: 6, c: 0 }, e: { r: 6, c: 3 } },
     { s: { r: 6, c: 4 }, e: { r: 6, c: 5 } },
     { s: { r: 6, c: 6 }, e: { r: 6, c: 7 } },
-    { s: { r: 6, c: 8 }, e: { r: 6, c: 13 } },
+    { s: { r: 6, c: 8 }, e: { r: 6, c: 9 } },
     { s: { r: 7, c: 0 }, e: { r: 7, c: 13 } },
     { s: { r: 8, c: 0 }, e: { r: 8, c: 12 } }
+  ];
+
+  ws['!rows'] = [
+    { hpt: 18 },
+    { hpt: 10 },
+    { hpt: 24 },
+    { hpt: 10 },
+    { hpt: 18 },
+    { hpt: 20 },
+    { hpt: 20 },
+    { hpt: 16 },
+    { hpt: 18 },
+    { hpt: 22 }
   ];
 
   ws['!cols'] = [

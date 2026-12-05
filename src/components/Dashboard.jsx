@@ -47,6 +47,7 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
   const [startOdometer, setStartOdometer] = useState(getLatestEndOdometer());
   const [endOdometer, setEndOdometer] = useState('');
   const [distance, setDistance] = useState('');
+  const [odometerEditMode, setOdometerEditMode] = useState('preserveDistance'); // 'preserveDistance' | 'recalculateDistance'
   const [notes, setNotes] = useState('1'); // Default '1' matching the screenshot
   const [visitedPlaces, setVisitedPlaces] = useState(''); // Visited places waypoint state
 
@@ -617,15 +618,15 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
     return () => { cancelled = true; };
   }, [date]);
 
-  // Preserve existing distance when odometer is entered; only derive distance if it is not set yet
+  // Update odometer and either preserve distance or recalculate distance based on odometerEditMode
   const handleOdometerChange = (type, value) => {
     formDirtyRef.current = true;
     const val = value === '' ? '' : parseInt(value, 10) || 0;
-    const hasDistance = distance !== '' && Number(distance) > 0;
+    const shouldPreserveDistance = odometerEditMode === 'preserveDistance' && distance !== '' && Number(distance) > 0;
     if (type === 'start') {
       setStartOdometer(val);
       if (val !== '') {
-        if (hasDistance) {
+        if (shouldPreserveDistance) {
           setEndOdometer(Math.round(val + Number(distance)));
         } else if (endOdometer !== '') {
           setDistance(Math.max(0, endOdometer - val));
@@ -634,7 +635,7 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
     } else if (type === 'end') {
       setEndOdometer(val);
       if (val !== '') {
-        if (hasDistance) {
+        if (shouldPreserveDistance) {
           setStartOdometer(Math.max(0, Math.round(val - Number(distance))));
         } else if (startOdometer !== '') {
           setDistance(Math.max(0, val - startOdometer));
@@ -818,8 +819,8 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
       if (confirmed) {
         formDirtyRef.current = true;
         setEndOdometer(odometerValue);
-        const hasDistance = distance !== '' && Number(distance) > 0;
-        if (hasDistance) {
+        const shouldPreserveDistance = odometerEditMode === 'preserveDistance' && distance !== '' && Number(distance) > 0;
+        if (shouldPreserveDistance) {
           setStartOdometer(Math.max(0, Math.round(odometerValue - Number(distance))));
         } else if (startOdometer !== '' && odometerValue > startOdometer) {
           setDistance(Math.max(0, odometerValue - startOdometer));
@@ -896,43 +897,71 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
       const endOdoChanged = updatedLog.endOdometer !== editingLog.endOdometer;
       const destAddrChanged = updatedLog.destAddr !== editingLog.destAddr || updatedLog.destClass !== editingLog.destClass;
 
-      // 1. If Departure info changed: Cascade backwards to previous logs while preserving each log's distance
+      // 1. If Departure info changed: Update previous logs
       if ((startOdoChanged || depAddrChanged) && currentIndex > 0) {
-        let nextStartOdo = updatedLog.startOdometer;
-        for (let i = currentIndex - 1; i >= 0; i--) {
-          const prev = { ...sorted[i] };
-          if (i === currentIndex - 1 && depAddrChanged) {
+        if (odometerEditMode === 'recalculateDistance') {
+          const prev = { ...sorted[currentIndex - 1] };
+          if (depAddrChanged) {
             prev.destClass = updatedLog.depClass;
             prev.destName = updatedLog.depName;
             prev.destAddr = updatedLog.depAddr;
           }
           if (startOdoChanged) {
-            prev.endOdometer = nextStartOdo;
-            prev.startOdometer = Math.max(0, Math.round(prev.endOdometer - (prev.distance || 0)));
-            nextStartOdo = prev.startOdometer;
+            prev.endOdometer = updatedLog.startOdometer;
+            prev.distance = Math.max(0, prev.endOdometer - prev.startOdometer);
           }
           updatedMap.set(prev.id, prev);
-          if (!startOdoChanged) break;
+        } else {
+          let nextStartOdo = updatedLog.startOdometer;
+          for (let i = currentIndex - 1; i >= 0; i--) {
+            const prev = { ...sorted[i] };
+            if (i === currentIndex - 1 && depAddrChanged) {
+              prev.destClass = updatedLog.depClass;
+              prev.destName = updatedLog.depName;
+              prev.destAddr = updatedLog.depAddr;
+            }
+            if (startOdoChanged) {
+              prev.endOdometer = nextStartOdo;
+              prev.startOdometer = Math.max(0, Math.round(prev.endOdometer - (prev.distance || 0)));
+              nextStartOdo = prev.startOdometer;
+            }
+            updatedMap.set(prev.id, prev);
+            if (!startOdoChanged) break;
+          }
         }
       }
 
-      // 2. If Destination info changed: Cascade forwards to subsequent logs while preserving each log's distance
+      // 2. If Destination info changed: Update subsequent logs
       if ((endOdoChanged || destAddrChanged) && currentIndex < sorted.length - 1) {
-        let prevEndOdo = updatedLog.endOdometer;
-        for (let i = currentIndex + 1; i < sorted.length; i++) {
-          const next = { ...sorted[i] };
-          if (i === currentIndex + 1 && destAddrChanged) {
+        if (odometerEditMode === 'recalculateDistance') {
+          const next = { ...sorted[currentIndex + 1] };
+          if (destAddrChanged) {
             next.depClass = updatedLog.destClass;
             next.depName = updatedLog.destName;
             next.depAddr = updatedLog.destAddr;
           }
           if (endOdoChanged) {
-            next.startOdometer = prevEndOdo;
-            next.endOdometer = Math.round(next.startOdometer + (next.distance || 0));
-            prevEndOdo = next.endOdometer;
+            next.startOdometer = updatedLog.endOdometer;
+            next.distance = Math.max(0, next.endOdometer - next.startOdometer);
           }
           updatedMap.set(next.id, next);
-          if (!endOdoChanged) break;
+        } else {
+          let prevEndOdo = updatedLog.endOdometer;
+          for (let i = currentIndex + 1; i < sorted.length; i++) {
+            const next = { ...sorted[i] };
+            if (i === currentIndex + 1 && destAddrChanged) {
+              next.depClass = updatedLog.destClass;
+              next.depName = updatedLog.destName;
+              next.depAddr = updatedLog.destAddr;
+            }
+            if (endOdoChanged) {
+              next.startOdometer = prevEndOdo;
+              next.endOdometer = Math.round(next.startOdometer + (next.distance || 0));
+              prevEndOdo = next.endOdometer;
+            }
+            updatedMap.set(next.id, next);
+            if (!endOdoChanged) break;
+          }
         }
       }
 
@@ -942,7 +971,11 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
 
       setEditingLog(null);
       setActiveTab('logs');
-      alert('운행 기록이 수정되었습니다. 이전/이후 날짜 계기판이 주행거리를 유지한 채 연쇄 동기화되었습니다.');
+      alert(
+        odometerEditMode === 'recalculateDistance'
+          ? '운행 기록이 수정되었습니다. 계기판 기준으로 주행거리가 재계산되었습니다.'
+          : '운행 기록이 수정되었습니다. 이전/이후 날짜 계기판이 주행거리를 유지한 채 연쇄 동기화되었습니다.'
+      );
     } else {
       const newLog = {
         id: 'log-' + Date.now(),
@@ -1096,7 +1129,42 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
 
         {/* Mileage Calculator */}
         <div style={{ border: '1px solid var(--border-light)', borderRadius: 'var(--radius-sm)', padding: '12px', marginBottom: '16px', background: 'rgba(255,255,255,0.01)' }}>
-          <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--secondary)', display: 'block', marginBottom: '10px' }}>주행거리 계산 (km)</span>
+          <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--secondary)', display: 'block', marginBottom: '8px' }}>주행거리 계산 (km)</span>
+
+          <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
+            <button
+              type="button"
+              onClick={() => setOdometerEditMode('preserveDistance')}
+              className="btn-secondary"
+              style={{
+                flex: 1,
+                padding: '6px 8px',
+                fontSize: '0.75rem',
+                fontWeight: odometerEditMode === 'preserveDistance' ? 700 : 400,
+                borderColor: odometerEditMode === 'preserveDistance' ? 'var(--primary)' : 'var(--border-light)',
+                color: odometerEditMode === 'preserveDistance' ? 'var(--primary)' : 'var(--text-secondary)',
+                background: odometerEditMode === 'preserveDistance' ? 'rgba(14, 165, 233, 0.12)' : 'transparent'
+              }}
+            >
+              주행거리 유지 (키로수 이동)
+            </button>
+            <button
+              type="button"
+              onClick={() => setOdometerEditMode('recalculateDistance')}
+              className="btn-secondary"
+              style={{
+                flex: 1,
+                padding: '6px 8px',
+                fontSize: '0.75rem',
+                fontWeight: odometerEditMode === 'recalculateDistance' ? 700 : 400,
+                borderColor: odometerEditMode === 'recalculateDistance' ? 'var(--accent)' : 'var(--border-light)',
+                color: odometerEditMode === 'recalculateDistance' ? 'var(--accent)' : 'var(--text-secondary)',
+                background: odometerEditMode === 'recalculateDistance' ? 'rgba(245, 158, 11, 0.12)' : 'transparent'
+              }}
+            >
+              계기판 기준 (주행거리 변경)
+            </button>
+          </div>
           
           <div className="form-group" style={{ marginBottom: '12px' }}>
             <label className="form-label" style={{ fontSize: '0.75rem' }}>출발 계기판</label>
