@@ -617,19 +617,28 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
     return () => { cancelled = true; };
   }, [date]);
 
-  // Recalculate distance when start or end odometer changes
+  // Preserve existing distance when odometer is entered; only derive distance if it is not set yet
   const handleOdometerChange = (type, value) => {
     formDirtyRef.current = true;
-    const val = value === '' ? '' : parseInt(value) || 0;
+    const val = value === '' ? '' : parseInt(value, 10) || 0;
+    const hasDistance = distance !== '' && Number(distance) > 0;
     if (type === 'start') {
       setStartOdometer(val);
-      if (endOdometer !== '' && val !== '') {
-        setDistance(Math.max(0, endOdometer - val));
+      if (val !== '') {
+        if (hasDistance) {
+          setEndOdometer(Math.round(val + Number(distance)));
+        } else if (endOdometer !== '') {
+          setDistance(Math.max(0, endOdometer - val));
+        }
       }
     } else if (type === 'end') {
       setEndOdometer(val);
-      if (startOdometer !== '' && val !== '') {
-        setDistance(Math.max(0, val - startOdometer));
+      if (val !== '') {
+        if (hasDistance) {
+          setStartOdometer(Math.max(0, Math.round(val - Number(distance))));
+        } else if (startOdometer !== '') {
+          setDistance(Math.max(0, val - startOdometer));
+        }
       }
     }
   };
@@ -809,7 +818,10 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
       if (confirmed) {
         formDirtyRef.current = true;
         setEndOdometer(odometerValue);
-        if (startOdometer !== '' && odometerValue > startOdometer) {
+        const hasDistance = distance !== '' && Number(distance) > 0;
+        if (hasDistance) {
+          setStartOdometer(Math.max(0, Math.round(odometerValue - Number(distance))));
+        } else if (startOdometer !== '' && odometerValue > startOdometer) {
           setDistance(Math.max(0, odometerValue - startOdometer));
         }
       }
@@ -885,7 +897,7 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
       if ((startOdoChanged || depAddrChanged) && currentIndex > 0) {
         prevLog = { ...sorted[currentIndex - 1] };
         prevLog.endOdometer = updatedLog.startOdometer;
-        prevLog.distance = Math.max(0, prevLog.endOdometer - prevLog.startOdometer);
+        prevLog.startOdometer = Math.max(0, Math.round(prevLog.endOdometer - (prevLog.distance || 0)));
         prevLog.destClass = updatedLog.depClass;
         prevLog.destName = updatedLog.depName;
         prevLog.destAddr = updatedLog.depAddr;
