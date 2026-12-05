@@ -269,26 +269,64 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
     return updated.sort((a, b) => new Date(b.date) - new Date(a.date) || b.id.localeCompare(a.id));
   };
 
-  // Parse Excel file and extract mileage sum by date
+  // Normalize date strings (supports YYYY-MM-DD, DD-MM-YYYY, and SheetJS default M/D/YY)
+  const normalizeMileageDate = (raw) => {
+    if (raw instanceof Date && !isNaN(raw)) {
+      return `${raw.getFullYear()}-${String(raw.getMonth() + 1).padStart(2, '0')}-${String(raw.getDate()).padStart(2, '0')}`;
+    }
+    const str = String(raw ?? '').trim();
+    if (!str) return null;
+
+    const ymdMatch = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+    if (ymdMatch) {
+      return `${ymdMatch[1]}-${String(ymdMatch[2]).padStart(2, '0')}-${String(ymdMatch[3]).padStart(2, '0')}`;
+    }
+
+    const dmyMatch = str.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+    if (dmyMatch) {
+      return `${dmyMatch[3]}-${String(dmyMatch[2]).padStart(2, '0')}-${String(dmyMatch[1]).padStart(2, '0')}`;
+    }
+
+    const mdyShortMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/);
+    if (mdyShortMatch) {
+      return `20${mdyShortMatch[3]}-${String(mdyShortMatch[1]).padStart(2, '0')}-${String(mdyShortMatch[2]).padStart(2, '0')}`;
+    }
+
+    return null;
+  };
+
+  // Parse Excel/CSV file and extract mileage sum by date
   const parseMileageExcel = (file) => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
           const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
+          let workbook;
+          if (file.name && file.name.toLowerCase().endsWith('.csv')) {
+            let csvText;
+            try {
+              csvText = new TextDecoder('utf-8', { fatal: true }).decode(data);
+            } catch {
+              csvText = new TextDecoder('euc-kr').decode(data);
+            }
+            workbook = XLSX.read(csvText, { type: 'string', raw: true });
+          } else {
+            workbook = XLSX.read(data, { type: 'array' });
+          }
           const firstSheetName = workbook.SheetNames[0];
           const worksheet = workbook.Sheets[firstSheetName];
           
-          const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false });
+          const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false, dateNF: 'yyyy-mm-dd' });
           
-          let dateColIdx = -1;
-          let distanceColIdx = -1;
-          
-          for (let r = 0; r < Math.min(15, rows.length); r++) {
+          for (let r = 0; r < Math.min(20, rows.length); r++) {
             const row = rows[r];
             if (!row) continue;
+
+            let dateColIdx = -1;
+            let distanceColIdx = -1;
             for (let c = 0; c < row.length; c++) {
+              if (row[c] == null) continue;
               const val = String(row[c]).trim();
               if (val.includes('주행일자')) dateColIdx = c;
               if (val.includes('주행거리')) distanceColIdx = c;
@@ -299,15 +337,15 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
               const mileageMap = {};
               
               for (const dRow of dataRows) {
+                if (!dRow) continue;
                 const dateStr = dRow[dateColIdx];
                 const distStr = dRow[distanceColIdx];
                 
-                if (!dateStr || !distStr) continue;
+                if (dateStr == null || distStr == null) continue;
                 
-                const dateMatch = String(dateStr).trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
-                if (!dateMatch) continue;
+                const formattedDate = normalizeMileageDate(dateStr);
+                if (!formattedDate) continue;
                 
-                const formattedDate = `${dateMatch[3]}-${String(dateMatch[2]).padStart(2, '0')}-${String(dateMatch[1]).padStart(2, '0')}`;
                 const cleanedDist = String(distStr).replace(/[^\d.]/g, '');
                 const distanceVal = parseFloat(cleanedDist);
                 
@@ -1337,15 +1375,15 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
           <Upload size={18} /> 주행기록 엑셀 업로드 (누적 합산)
         </h3>
         <p style={{ fontSize: '0.85rem', marginBottom: '12px', color: 'var(--text-secondary)' }}>
-          다운로드받은 주행일지 엑셀 파일(.xlsx)을 업로드하여 날짜별 누적 주행거리를 자동으로 합산하고 기존 운행기록에 일괄 반영합니다.
+          다운로드받은 주행일지 엑셀/CSV 파일(.xlsx, .csv)을 업로드하여 날짜별 누적 주행거리를 자동으로 합산하고 기존 운행기록에 일괄 반영합니다.
         </p>
 
         <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
           <label className="btn-secondary" style={{ flex: 1, gap: '6px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '10px 14px' }}>
-            <Upload size={16} /> 주행일지 엑셀 파일 선택
+            <Upload size={16} /> 주행일지 엑셀/CSV 파일 선택
             <input 
               type="file" 
-              accept=".xlsx, .xls" 
+              accept=".xlsx, .xls, .csv" 
               onChange={async (e) => {
                 const file = e.target.files[0];
                 if (!file) return;
