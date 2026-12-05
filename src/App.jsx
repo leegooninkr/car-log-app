@@ -342,17 +342,56 @@ export default function App() {
     }
   };
 
+  const deleteLogsAndMergeNext = (logs, idsToDelete) => {
+    const deleteSet = new Set(idsToDelete);
+    const sorted = [...logs].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+
+    let pendingDistance = 0;
+    let pendingStartOdo = null;
+    const mergedById = new Map();
+
+    for (const log of sorted) {
+      if (deleteSet.has(log.id)) {
+        if (pendingStartOdo === null && log.startOdometer !== undefined) {
+          pendingStartOdo = log.startOdometer;
+        }
+        pendingDistance += Number(log.distance) || 0;
+        continue;
+      }
+
+      if (pendingDistance > 0 || pendingStartOdo !== null) {
+        const nextStart = pendingStartOdo !== null ? pendingStartOdo : (Number(log.startOdometer) || 0);
+        const nextDistance = Math.round(((Number(log.distance) || 0) + pendingDistance) * 10) / 10;
+        const nextEnd = Math.round(nextStart + nextDistance);
+        mergedById.set(log.id, {
+          ...log,
+          startOdometer: nextStart,
+          endOdometer: nextEnd,
+          distance: nextDistance
+        });
+        pendingDistance = 0;
+        pendingStartOdo = null;
+      } else {
+        mergedById.set(log.id, log);
+      }
+    }
+
+    return logs
+      .filter(log => !deleteSet.has(log.id))
+      .map(log => mergedById.get(log.id) || log);
+  };
+
   const handleDeleteLog = (id) => {
     setAppData(prev => ({
       ...prev,
-      logs: prev.logs.filter(log => log.id !== id)
+      logs: deleteLogsAndMergeNext(prev.logs, [id])
     }));
   };
 
   const handleDeleteMultipleLogs = (ids) => {
     setAppData(prev => ({
       ...prev,
-      logs: prev.logs.filter(log => !ids.includes(log.id))
+      logs: deleteLogsAndMergeNext(prev.logs, ids)
     }));
   };
 

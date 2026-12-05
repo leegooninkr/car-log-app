@@ -222,7 +222,7 @@ export default function Logs({ logs, settings, onDeleteLog, onDeleteMultipleLogs
               <button 
                 type="button" 
                 onClick={() => {
-                  if (confirm(`선택한 ${selectedIds.length}건의 기록을 정말로 일괄 삭제하시겠습니까?`)) {
+                  if (confirm(`선택한 ${selectedIds.length}건의 기록을 삭제하시겠습니까?\n(삭제된 주행거리와 계기판은 다음 날 기록에 자동 합산됩니다.)`)) {
                     onDeleteMultipleLogs(selectedIds);
                     setSelectedIds([]);
                   }
@@ -417,7 +417,7 @@ export default function Logs({ logs, settings, onDeleteLog, onDeleteMultipleLogs
                             <Edit2 size={13} />
                           </button>
                           <button 
-                            onClick={(e) => { e.stopPropagation(); if (confirm('정말로 삭제하시겠습니까?')) onDeleteLog(log.id); }}
+                            onClick={(e) => { e.stopPropagation(); if (confirm('정말로 삭제하시겠습니까?\n(삭제된 주행거리와 계기판은 다음 날 기록에 자동 합산됩니다.)')) onDeleteLog(log.id); }}
                             style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '2px', display: 'flex', alignItems: 'center' }}
                             title="삭제"
                           >
