@@ -44,11 +44,11 @@ const buildNtsExportRows = (settings, logs) => {
   const rows = [
     ['※ 본 서식은 Excel DATA 를 자동 변환하기 위한 서식입니다.', ...Array(13).fill('')],
     emptyRow(),
-    ['사업자등록번호', '', '', settings.bizNumber || '', '', '', '운행기록부 (업무용승용차)', ...Array(7).fill('')],
+    ['사업자등록번호', '', '', settings.bizNumber || '140-81-01965', '', '', '운행기록부 (업무용승용차)', ...Array(7).fill('')],
     emptyRow(),
     ['1. 기본 정보 [ 신규차량 자동 등록시 - ①~④ 모두 기입/ ※ 차량등록된경우-②,④ 만 기입 ]', ...Array(13).fill('')],
     ['①차종', '', '', '', '②차량번호', '', '③기초km', '', '④명의구분', '', '', '', '', ''],
-    [settings.carModel || '', '', '', '', settings.carNumber || '', '', baseKm, '', formatOwnerType(settings.ownerType), '', '', '', '', ''],
+    [settings.carModel || '', '', '', '', settings.carNumber || '', '', baseKm, '', '1.렌트', '', '', '', '', ''],
     ['※ 빨간색 체크부분은 필수 입력사항입니다.', ...Array(13).fill('')],
     ['2. 차량 운행기록 내역', ...Array(12).fill(''), '[단위 : km]'],
     ['년도', '월', '일', '부서', '성명', '구분', '분류(출)', '출발지명', '주소', '분류(도)', '도착지명', '주소', '주행km', '비고']
@@ -164,7 +164,7 @@ export const exportToNtsExcel = (settings, logs, periodLabel = '') => {
     const isBizVal = c >= 3 && c <= 5;
     setCellStyle(2, c, {
       font: { name: '맑은 고딕', sz: c >= 6 ? 12 : 10, bold: true },
-      fill: { fgColor: { rgb: isBizVal ? 'FFFFFF' : 'FFFF00' } },
+      fill: { patternType: 'solid', fgColor: { rgb: isBizVal ? 'FFFFFF' : 'FFFF00' } },
       alignment: { horizontal: 'center', vertical: 'center' },
       border: thinBorder
     });
@@ -175,14 +175,16 @@ export const exportToNtsExcel = (settings, logs, periodLabel = '') => {
 
   // Row 5 & 6: Basic info header (green) and values
   for (let c = 0; c <= 9; c++) {
+    const isRequiredInfo = c >= 4;
     setCellStyle(5, c, {
-      font: { name: '맑은 고딕', sz: 10, bold: true },
-      fill: { fgColor: { rgb: '92D050' } },
+      font: { name: '맑은 고딕', sz: 10, bold: true, color: { rgb: isRequiredInfo ? 'FF0000' : '000000' } },
+      fill: { patternType: 'solid', fgColor: { rgb: '92D050' } },
       alignment: { horizontal: 'center', vertical: 'center' },
       border: thinBorder
     });
     const valStyle = {
       font: { name: '맑은 고딕', sz: 10 },
+      fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
       alignment: { horizontal: 'center', vertical: 'center' },
       border: thinBorder
     };
@@ -195,13 +197,14 @@ export const exportToNtsExcel = (settings, logs, periodLabel = '') => {
 
   // Row 8: Section 2 title & unit
   setCellStyle(8, 0, { font: { name: '맑은 고딕', sz: 10, bold: true } });
-  setCellStyle(8, 13, { font: { name: '맑은 고딕', sz: 9 }, alignment: { horizontal: 'right', vertical: 'center' } });
+  setCellStyle(8, 13, { font: { name: '맑은 고딕', sz: 9, bold: true }, alignment: { horizontal: 'right', vertical: 'center' } });
 
-  // Row 9: Table header
+  // Row 9: Table header (red text on required columns: 년도, 월, 일, 구분, 주행km)
+  const requiredHeaderCols = new Set([0, 1, 2, 5, 12]);
   for (let c = 0; c <= 13; c++) {
     setCellStyle(9, c, {
-      font: { name: '맑은 고딕', sz: 10, bold: true },
-      fill: { fgColor: { rgb: 'FCE4D6' } },
+      font: { name: '맑은 고딕', sz: 10, bold: true, color: { rgb: requiredHeaderCols.has(c) ? 'FF0000' : '000000' } },
+      fill: { patternType: 'solid', fgColor: { rgb: c === 5 ? 'FCE4D6' : 'EDEDED' } },
       alignment: { horizontal: 'center', vertical: 'center' },
       border: thinBorder
     });
@@ -216,7 +219,7 @@ export const exportToNtsExcel = (settings, logs, periodLabel = '') => {
         border: thinBorder
       };
       if (c === 5) {
-        style.fill = { fgColor: { rgb: 'FFF2CC' } };
+        style.fill = { patternType: 'solid', fgColor: { rgb: 'FFF2CC' } };
       }
       if (c === 12) {
         style.numFmt = '#,##0';
@@ -227,6 +230,68 @@ export const exportToNtsExcel = (settings, logs, periodLabel = '') => {
       setCellStyle(r, c, style);
     }
   }
+
+  // Memo box 1 (K4:N8): Owner type guide
+  const ownerMemoText = [
+    '※ 명의구분 (차량유형별 소유주 구분)',
+    '',
+    '○ 0.회사 ~ 2.리스(업무용승용차)',
+    '  : 법(개)인 조정의 [업무용승용차관련비용명세서]에 반영되는 회사 차량',
+    '○ 3.직원: 직원소유의 차량',
+    '○ 4.타인: 직원외 타인 소유의 차량',
+    '○ 5.회사(비)~7.렌트(비) : 업무용승용차가 아닌 회사가 관리하는 모든 차량'
+  ].join('\n');
+
+  const memoBoxBorder = {
+    top: { style: 'thin', color: { rgb: 'A6A6A6' } },
+    bottom: { style: 'thin', color: { rgb: 'A6A6A6' } },
+    left: { style: 'thin', color: { rgb: 'A6A6A6' } },
+    right: { style: 'thin', color: { rgb: 'A6A6A6' } }
+  };
+
+  for (let r = 3; r <= 7; r++) {
+    for (let c = 10; c <= 13; c++) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      ws[addr] = {
+        t: 's',
+        v: r === 3 && c === 10 ? ownerMemoText : '',
+        s: {
+          font: { name: '맑은 고딕', sz: 8.5, bold: true, color: { rgb: '0070C0' } },
+          fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
+          alignment: { horizontal: 'left', vertical: 'top', wrapText: true },
+          border: memoBoxBorder
+        }
+      };
+    }
+  }
+
+  // Memo box 2 (O10:P13): Notes guide
+  const notesMemoText = [
+    '[비고 : 해당 숫자 입력, 직접 내용 입력]',
+    '1.거래처방문',
+    '2.제조시설등 사업장방문',
+    '3.회의참석'
+  ].join('\n');
+
+  for (let r = 9; r <= 12; r++) {
+    for (let c = 14; c <= 15; c++) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      ws[addr] = {
+        t: 's',
+        v: r === 9 && c === 14 ? notesMemoText : '',
+        s: {
+          font: { name: '맑은 고딕', sz: 9, color: { rgb: '7030A0' } },
+          fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
+          alignment: { horizontal: 'left', vertical: 'top', wrapText: true },
+          border: memoBoxBorder
+        }
+      };
+    }
+  }
+
+  // Ensure sheet range includes memo boxes (through column P and at least row 13)
+  const maxRowIdx = Math.max(rows.length - 1, 12);
+  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxRowIdx, c: 15 } });
 
   ws['!merges'] = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: 13 } },
@@ -243,7 +308,9 @@ export const exportToNtsExcel = (settings, logs, periodLabel = '') => {
     { s: { r: 6, c: 6 }, e: { r: 6, c: 7 } },
     { s: { r: 6, c: 8 }, e: { r: 6, c: 9 } },
     { s: { r: 7, c: 0 }, e: { r: 7, c: 13 } },
-    { s: { r: 8, c: 0 }, e: { r: 8, c: 12 } }
+    { s: { r: 8, c: 0 }, e: { r: 8, c: 12 } },
+    { s: { r: 3, c: 10 }, e: { r: 7, c: 13 } },
+    { s: { r: 9, c: 14 }, e: { r: 12, c: 15 } }
   ];
 
   ws['!rows'] = [
@@ -273,7 +340,9 @@ export const exportToNtsExcel = (settings, logs, periodLabel = '') => {
     { wch: 9 },  // 도착지명
     { wch: 28 }, // 주소(도착 대표 목적지)
     { wch: 9 },  // 주행km
-    { wch: 7 }   // 비고
+    { wch: 7 },  // 비고
+    { wch: 18 }, // 비고 안내1
+    { wch: 18 }  // 비고 안내2
   ];
 
   const wb = XLSX.utils.book_new();
