@@ -415,6 +415,9 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
     
     const sortedExcelData = [...mileageExcelData].sort((a, b) => a.date.localeCompare(b.date));
     
+    const uploadedDates = new Set(sortedExcelData.map(item => item.date));
+    const newlyCreatedIds = new Set();
+
     for (const item of sortedExcelData) {
       const sameDateLogs = updatedLogs.filter(log => log.date === item.date);
       const sheetPlaces = scheduleMap[item.date] || '';
@@ -437,8 +440,10 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
         });
         updatedLogsCount++;
       } else {
+        const newId = 'log-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5);
+        newlyCreatedIds.add(newId);
         const newLog = {
-          id: 'log-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
+          id: newId,
           date: item.date,
           purpose: '업무용',
           depClass: '자택',
@@ -448,8 +453,8 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
           destName: '자택',
           destAddr: settings.defaultDestAddr || '경기 안산시 상록구 팔곡이동',
           visitedPlaces: sheetPlaces,
-          startOdometer: settings.baseOdometer,
-          endOdometer: settings.baseOdometer + item.distance,
+          startOdometer: 0,
+          endOdometer: 0,
           distance: item.distance,
           notes: '1'
         };
@@ -457,8 +462,42 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
         newLogsCount++;
       }
     }
-    
-    const finalLogs = recalculateAllOdomoters(updatedLogs, settings.baseOdometer);
+
+    // Preserve existing logs' odometers; only calculate odometers for newly added or uploaded-date logs
+    const chronological = [...updatedLogs].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+    let runningOdo = Number(settings.baseOdometer) || 0;
+
+    const finalLogs = chronological.map((log) => {
+      if (!uploadedDates.has(log.date)) {
+        // Existing log outside uploaded dates: keep completely untouched
+        if (log.endOdometer !== undefined && log.endOdometer !== null && log.endOdometer !== '') {
+          runningOdo = Number(log.endOdometer);
+        }
+        return log;
+      }
+
+      if (newlyCreatedIds.has(log.id)) {
+        const start = runningOdo;
+        const end = Math.round(start + (Number(log.distance) || 0));
+        runningOdo = end;
+        return {
+          ...log,
+          startOdometer: start,
+          endOdometer: end
+        };
+      }
+
+      // Existing log on an uploaded date: keep its existing startOdometer if valid, otherwise use runningOdo
+      const hasValidStart = log.startOdometer !== undefined && log.startOdometer !== null && log.startOdometer !== '' && Number(log.startOdometer) > 0;
+      const start = hasValidStart ? Number(log.startOdometer) : runningOdo;
+      const end = Math.round(start + (Number(log.distance) || 0));
+      runningOdo = end;
+      return {
+        ...log,
+        startOdometer: start,
+        endOdometer: end
+      };
+    }).sort((a, b) => new Date(b.date) - new Date(a.date) || b.id.localeCompare(a.id));
     
     onLogsUpdate(finalLogs);
     setMileageExcelData([]);
@@ -1045,17 +1084,22 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
                 <select 
                   value={depClass} 
                   onChange={(e) => {
-                    setDepClass(e.target.value);
-                    setDepName(e.target.value); // Sync Name and Class
+                    const val = e.target.value;
+                    formDirtyRef.current = true;
+                    setDepClass(val);
+                    setDepName(val);
+                    if (val === '회사') {
+                      setDepAddr('앤로보틱스');
+                    } else if (val === '자택') {
+                      setDepAddr(settings.defaultDepAddr || '경기 안산시 상록구 팔곡이동');
+                    }
                   }} 
                   className="form-select"
                   style={{ padding: '8px 10px', fontSize: '0.85rem' }}
                 >
                   <option value="자택">자택</option>
-                  <option value="근무지">근무지</option>
+                  <option value="회사">회사</option>
                   <option value="거래처">거래처</option>
-                  <option value="숙소">숙소</option>
-                  <option value="기타">기타</option>
                 </select>
               </div>
               <div style={{ flex: 1 }}>
@@ -1080,17 +1124,22 @@ export default function Dashboard({ settings, logs, onAddLog, onLogsUpdate, edit
                 <select 
                   value={destClass} 
                   onChange={(e) => {
-                    setDestClass(e.target.value);
-                    setDestName(e.target.value); // Sync Name and Class
+                    const val = e.target.value;
+                    formDirtyRef.current = true;
+                    setDestClass(val);
+                    setDestName(val);
+                    if (val === '회사') {
+                      setDestAddr('앤로보틱스');
+                    } else if (val === '자택') {
+                      setDestAddr(settings.defaultDestAddr || '경기 안산시 상록구 팔곡이동');
+                    }
                   }} 
                   className="form-select"
                   style={{ padding: '8px 10px', fontSize: '0.85rem' }}
                 >
                   <option value="자택">자택</option>
-                  <option value="근무지">근무지</option>
+                  <option value="회사">회사</option>
                   <option value="거래처">거래처</option>
-                  <option value="숙소">숙소</option>
-                  <option value="기타">기타</option>
                 </select>
               </div>
               <div style={{ flex: 1 }}>
