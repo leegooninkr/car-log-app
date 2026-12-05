@@ -266,7 +266,7 @@ export default function Logs({ logs, settings, onDeleteLog, onDeleteMultipleLogs
                     <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>합계: <strong>{monthTotal.toLocaleString()}</strong> km</span>
                     <button 
                       type="button"
-                      onClick={() => exportToNtsExcel(settings, monthLogs)}
+                      onClick={() => exportToNtsExcel(settings, monthLogs, monthKey)}
                       className="btn-secondary btn-small"
                       style={{ 
                         padding: '3px 8px', 
@@ -284,7 +284,7 @@ export default function Logs({ logs, settings, onDeleteLog, onDeleteMultipleLogs
                     </button>
                     <button 
                       type="button"
-                      onClick={() => exportToNtsCsv(settings, monthLogs)}
+                      onClick={() => exportToNtsCsv(settings, monthLogs, monthKey)}
                       className="btn-secondary btn-small"
                       style={{ 
                         padding: '3px 8px', 

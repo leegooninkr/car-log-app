@@ -99,10 +99,20 @@ const shareOrDownloadFile = (blob, fileName, mimeType, shareText, clipboardFallb
   }
 };
 
+const resolvePeriodLabel = (logs, periodLabel) => {
+  if (periodLabel) return periodLabel;
+  const months = [...new Set(
+    logs.map((l) => String(l.date || '').slice(0, 7)).filter((m) => /^\d{4}-\d{2}$/.test(m))
+  )].sort();
+  if (months.length === 1) return months[0];
+  if (months.length > 1) return `${months[0]}~${months[months.length - 1]}`;
+  return new Date().toISOString().slice(0, 7);
+};
+
 /**
  * Formats and exports vehicle driving logs to CSV matching the Korean National Tax Service template.
  */
-export const exportToNtsCsv = (settings, logs) => {
+export const exportToNtsCsv = (settings, logs, periodLabel = '') => {
   const escapeCsv = (str) => {
     if (str === null || str === undefined) return '';
     const stringified = String(str);
@@ -120,7 +130,7 @@ export const exportToNtsCsv = (settings, logs) => {
   const BOM = '\uFEFF';
   const mimeType = 'text/csv;charset=utf-8;';
   const blob = new Blob([BOM + csvContent], { type: mimeType });
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = resolvePeriodLabel(logs, periodLabel);
   const fileName = `운행일지_${settings.carNumber || '차량'}_${dateStr}.csv`;
 
   shareOrDownloadFile(blob, fileName, mimeType, '국세청 양식 맞춤형 차량 운행 기록부 CSV 파일', csvContent);
@@ -129,7 +139,7 @@ export const exportToNtsCsv = (settings, logs) => {
 /**
  * Formats and exports vehicle driving logs to Excel (.xlsx) matching the Korean National Tax Service template.
  */
-export const exportToNtsExcel = (settings, logs) => {
+export const exportToNtsExcel = (settings, logs, periodLabel = '') => {
   const rows = buildNtsExportRows(settings, logs);
   const ws = XLSX.utils.aoa_to_sheet(rows);
 
@@ -174,7 +184,7 @@ export const exportToNtsExcel = (settings, logs) => {
 
   const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const blob = new Blob([wbout], { type: mimeType });
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = resolvePeriodLabel(logs, periodLabel);
   const fileName = `운행일지_${settings.carNumber || '차량'}_${dateStr}.xlsx`;
 
   shareOrDownloadFile(blob, fileName, mimeType, '국세청 양식 맞춤형 차량 운행 기록부 엑셀 파일');
